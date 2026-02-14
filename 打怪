@@ -1,0 +1,102 @@
+import pyautogui
+import time
+import random
+import keyboard
+
+# === 坐标配置 ===
+GOLD_ZONE = (777, 579)    
+START_BTN = (837, 693)    
+SILVER_ZONE = (782, 665)  
+
+MONSTER_POS = (853, 542)  
+CARD_POS = (978, 836)     
+END_TURN_POS = (840, 942) 
+
+paused = False
+
+def is_card_available():
+    """核心判定：只有检测到卡片有彩色，才算真正进入了战斗"""
+    try:
+        r, g, b = pyautogui.pixel(CARD_POS[0], CARD_POS[1])
+        # 如果 RGB 差异较大，说明是彩色的卡片，不是背景或灰色
+        return not (abs(r - g) < 20 and abs(g - b) < 20)
+    except: return False
+
+def human_click(pos, label=""):
+    """增强版点击：移动更慢，点击更稳"""
+    if label: print(f"   [动作] 正在操作: {label}")
+    # 增加移动时间，确保系统反应过来
+    pyautogui.moveTo(pos[0], pos[1], duration=1.2, tween=pyautogui.easeOutQuad)
+    time.sleep(0.8)
+    pyautogui.click()
+    time.sleep(1.5) # 点击后的强制等待
+
+def run_battle_logic():
+    """只有检测到手牌，才会开始战斗循环"""
+    print("   [检查] 正在确认战斗画面是否就绪...")
+    
+    # 最多等待 20 秒进入战斗，每秒检测一次
+    for retry in range(20):
+        if is_card_available():
+            print("   [发现] 已检测到手牌，开始战斗！")
+            break
+        print(f"   [等待] 画面加载中... ({retry+1}/20)", end='\r')
+        time.sleep(1)
+    else:
+        print("\n   [警告] 长时间未检测到手牌，可能未成功进入游戏。跳过本局。")
+        return
+
+    no_card_count = 0 
+    while True:
+        if keyboard.is_pressed('esc'): return False
+        if paused: 
+            time.sleep(1)
+            continue
+
+        if is_card_available():
+            no_card_count = 0 
+            pyautogui.moveTo(CARD_POS[0], CARD_POS[1], duration=0.4)
+            pyautogui.dragTo(MONSTER_POS[0], MONSTER_POS[1], button='left', duration=0.7)
+            time.sleep(2.5) # 攻击后固定等待，确保动画播完
+        else:
+            pyautogui.click(END_TURN_POS)
+            no_card_count += 1
+            print(f"   [状态] 暂无手牌，尝试结束回合 ({no_card_count}/6)", end='\r')
+            time.sleep(3) 
+            
+            if no_card_count >= 6:
+                print("\n   [判定] 战斗结束，执行结算并强制等待 8 秒...")
+                for _ in range(4):
+                    pyautogui.click(MONSTER_POS[0], MONSTER_POS[1])
+                    time.sleep(1)
+                time.sleep(8) # 增加到 8 秒，确保回到板块页面
+                break
+
+def main():
+    keyboard.add_hotkey('p', lambda: globals().update(paused=not paused))
+    print("🚀 NeuraKnights 逻辑增强版启动")
+    print("请确保游戏处于【板块选择】页面")
+    time.sleep(5)
+
+    tasks = [("黄金", GOLD_ZONE), ("白银", SILVER_ZONE)]
+    
+    for zone_name, zone_pos in tasks:
+        for i in range(3):
+            if keyboard.is_pressed('esc'): return
+            
+            print(f"\n📍 当前任务：{zone_name} | 第 {i+1} 局")
+            
+            # 1. 尝试进入板块
+            human_click(zone_pos, label=f"选择{zone_name}板块")
+            
+            # 2. 尝试点击开始
+            human_click(START_BTN, label="点击开始游戏")
+            
+            # 3. 进入战斗核心（自带战斗确认逻辑）
+            run_battle_logic()
+            
+            print(f"✅ 第 {i+1} 局流程处理完毕。")
+            time.sleep(3)
+
+if __name__ == "__main__":
+    main()
